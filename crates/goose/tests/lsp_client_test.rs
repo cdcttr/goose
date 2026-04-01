@@ -16,4 +16,29 @@ async fn test_client_initialize_with_mock_server() {
 
     let capabilities = params.get("capabilities").unwrap();
     assert!(capabilities.is_object());
+
+    // Verify specific capability fields are present
+    let text_document = capabilities.get("textDocument").unwrap();
+    assert!(
+        text_document.get("publishDiagnostics").is_some(),
+        "textDocument.publishDiagnostics should be present"
+    );
+    assert!(
+        text_document.get("hover").is_some(),
+        "textDocument.hover should be present"
+    );
+    assert!(
+        text_document.get("definition").is_some(),
+        "textDocument.definition should be present"
+    );
+    assert!(
+        text_document.get("references").is_some(),
+        "textDocument.references should be present"
+    );
+
+    let workspace = capabilities.get("workspace").unwrap();
+    assert!(
+        workspace.get("symbol").is_some(),
+        "workspace.symbol should be present"
+    );
 }

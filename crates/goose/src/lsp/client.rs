@@ -121,6 +121,14 @@ impl LspClient {
             "params": init_params,
         });
 
+        // Register the response handler BEFORE sending to avoid a race where the
+        // reader task processes the response before we insert into the pending map.
+        let (tx, rx) = oneshot::channel();
+        {
+            let mut pending_map = pending.lock().await;
+            pending_map.insert(id, tx);
+        }
+
         // Send initialize request
         {
             let body = serde_json::to_string(&request)?;
@@ -129,11 +137,6 @@ impl LspClient {
         }
 
         // Wait for initialize response
-        let (tx, rx) = oneshot::channel();
-        {
-            let mut pending_map = pending.lock().await;
-            pending_map.insert(id, tx);
-        }
 
         let _response = timeout(Duration::from_secs(45), rx)
             .await
