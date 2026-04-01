@@ -5,6 +5,7 @@ pub mod chatrecall;
 pub mod code_execution;
 pub mod developer;
 pub mod ext_manager;
+pub mod lsp;
 pub mod orchestrator;
 pub mod summarize;
 pub mod summon;
@@ -186,6 +187,20 @@ pub static PLATFORM_EXTENSIONS: Lazy<HashMap<&'static str, PlatformExtensionDef>
                 unprefixed_tools: false,
                 hidden: false,
                 client_factory: |ctx| Box::new(tom::TomClient::new(ctx).unwrap()),
+            },
+        );
+
+        map.insert(
+            lsp::EXTENSION_NAME,
+            PlatformExtensionDef {
+                name: lsp::EXTENSION_NAME,
+                display_name: "LSP",
+                description:
+                    "Language Server Protocol support for code intelligence: definitions, references, hover, symbols, and diagnostics",
+                default_enabled: true,
+                unprefixed_tools: true,
+                hidden: false,
+                client_factory: |ctx| Box::new(lsp::LspExtensionClient::new(ctx).unwrap()),
             },
         );
 
