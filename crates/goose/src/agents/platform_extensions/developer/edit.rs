@@ -257,6 +257,39 @@ fn find_similar_context(content: &str, search: &str) -> Option<String> {
     None
 }
 
+use crate::lsp::client::Diagnostic;
+
+const MAX_DIAGNOSTICS: usize = 20;
+
+/// Format LSP diagnostics as a string to append to edit/write results.
+pub fn format_diagnostics(path: &str, diagnostics: &[Diagnostic]) -> String {
+    let errors: Vec<&Diagnostic> = diagnostics.iter()
+        .filter(|d| d.severity == 1) // ERROR only
+        .collect();
+
+    if errors.is_empty() {
+        return String::new();
+    }
+
+    let limited = &errors[..errors.len().min(MAX_DIAGNOSTICS)];
+    let suffix = if errors.len() > MAX_DIAGNOSTICS {
+        format!("\n... and {} more errors", errors.len() - MAX_DIAGNOSTICS)
+    } else {
+        String::new()
+    };
+
+    let diag_lines: Vec<String> = limited.iter().map(|d| {
+        format!("ERROR [{}:{}] {}", d.line + 1, d.character + 1, d.message)
+    }).collect();
+
+    format!(
+        "\n\nLSP errors detected in this file, please fix:\n<diagnostics file=\"{}\">\n{}{}\n</diagnostics>",
+        path,
+        diag_lines.join("\n"),
+        suffix,
+    )
+}
+
 fn build_file_preview(content: &str, max_lines: usize) -> String {
     if content.is_empty() {
         return "(file is empty)".to_string();

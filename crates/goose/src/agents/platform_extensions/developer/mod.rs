@@ -5,6 +5,8 @@ pub mod tree;
 use crate::agents::extension::PlatformExtensionContext;
 use crate::agents::mcp_client::{Error, McpClientTrait};
 use crate::agents::ToolCallContext;
+use crate::lsp::servers::builtin_servers;
+use crate::lsp::LspPool;
 use anyhow::Result;
 use async_trait::async_trait;
 use edit::{EditTools, FileEditParams, FileWriteParams};
@@ -27,6 +29,7 @@ pub struct DeveloperClient {
     shell_tool: Arc<ShellTool>,
     edit_tools: Arc<EditTools>,
     tree_tool: Arc<TreeTool>,
+    lsp_pool: Arc<tokio::sync::OnceCell<LspPool>>,
 }
 
 fn developer_instructions() -> &'static str {
@@ -72,6 +75,7 @@ impl DeveloperClient {
             shell_tool: Arc::new(ShellTool::new()?),
             edit_tools: Arc::new(EditTools::new()),
             tree_tool: Arc::new(TreeTool::new()),
+            lsp_pool: Arc::new(tokio::sync::OnceCell::new()),
         })
     }
 
@@ -90,6 +94,13 @@ impl DeveloperClient {
             .map(Value::Object)
             .ok_or_else(|| "Missing arguments".to_string())?;
         serde_json::from_value(value).map_err(|e| format!("Failed to parse arguments: {e}"))
+    }
+
+    async fn lsp_pool(&self) -> &LspPool {
+        self.lsp_pool.get_or_init(|| async {
+            let root = std::env::current_dir().unwrap_or_default();
+            LspPool::new(builtin_servers(root))
+        }).await
     }
 
     pub(crate) fn get_tools() -> Vec<Tool> {
@@ -176,14 +187,42 @@ impl McpClientTrait for DeveloperClient {
                 Err(error) => Ok(ShellTool::error_result(&format!("Error: {error}"), None)),
             },
             "write" => match Self::parse_args::<FileWriteParams>(arguments) {
-                Ok(params) => Ok(self.edit_tools.file_write_with_cwd(params, working_dir)),
+                Ok(params) => {
+                    let path_str = params.path.clone();
+                    let mut result = self.edit_tools.file_write_with_cwd(params, working_dir);
+                    if !result.is_error.unwrap_or(false) {
+                        let path = edit::resolve_path(&path_str, working_dir);
+                        let diagnostics = self.lsp_pool().await.touch_file(&path, true).await;
+                        if !diagnostics.is_empty() {
+                            let diag_text = edit::format_diagnostics(&path_str, &diagnostics);
+                            if !diag_text.is_empty() {
+                                result.content.push(Content::text(diag_text).with_priority(0.0));
+                            }
+                        }
+                    }
+                    Ok(result)
+                }
                 Err(error) => Ok(CallToolResult::error(vec![Content::text(format!(
                     "Error: {error}"
                 ))
                 .with_priority(0.0)])),
             },
             "edit" => match Self::parse_args::<FileEditParams>(arguments) {
-                Ok(params) => Ok(self.edit_tools.file_edit_with_cwd(params, working_dir)),
+                Ok(params) => {
+                    let path_str = params.path.clone();
+                    let mut result = self.edit_tools.file_edit_with_cwd(params, working_dir);
+                    if !result.is_error.unwrap_or(false) {
+                        let path = edit::resolve_path(&path_str, working_dir);
+                        let diagnostics = self.lsp_pool().await.touch_file(&path, true).await;
+                        if !diagnostics.is_empty() {
+                            let diag_text = edit::format_diagnostics(&path_str, &diagnostics);
+                            if !diag_text.is_empty() {
+                                result.content.push(Content::text(diag_text).with_priority(0.0));
+                            }
+                        }
+                    }
+                    Ok(result)
+                }
                 Err(error) => Ok(CallToolResult::error(vec![Content::text(format!(
                     "Error: {error}"
                 ))
