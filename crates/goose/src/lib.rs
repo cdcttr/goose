@@ -18,6 +18,7 @@ pub mod gateway;
 pub mod goose_apps;
 pub mod hints;
 pub mod logging;
+pub mod lsp;
 pub mod mcp_utils;
 pub mod model;
 pub mod oauth;
